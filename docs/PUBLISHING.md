@@ -82,3 +82,29 @@ only after a reviewed pull request to `NousResearch/hermes-agent` pins it.
 
 To ship a later release to catalog users, open a new pull request that changes
 `sha` and `version` together.
+
+## Image generation plugin catalog entry (`venice-image`)
+
+To submit the companion image-generation plugin, run the catalog check on
+`src/hermes_image_gen_venice` and add `plugin-catalog/venice-image.yaml`:
+
+```yaml
+name: venice-image
+title: Venice AI Image Generation
+repo: https://github.com/veniceai/venice-hermes-plugin
+sha: <full commit SHA>
+subdir: src/hermes_image_gen_venice
+description: "Venice AI image generation, editing, and upscaling as an image_gen provider (image_gen.provider: venice, default model krea-2-turbo). Disclosure — sends prompts, optional source/reference images, and VENICE_API_KEY (read through Hermes secret scope) to api.venice.ai (or VENICE_BASE_URL); every generation, edit, and upscale spends Venice credits with no separate Hermes approval prompt. Private models run on Venice infrastructure and anonymized models route upstream to third-party vendors; safe_mode defaults to true (configurable). Downloads Venice's image/edit catalogs into an in-memory cache, validates local edit source paths via Hermes file safety, and saves outputs under $HERMES_HOME/cache/generated/images/. No telemetry, shell commands, self-updates, or extra Python dependencies."
+maintainer: veniceai
+tier: community
+category: tools
+requires_hermes: ">=0.22.6"
+docs_url: https://github.com/veniceai/venice-hermes-plugin/tree/main/src/hermes_image_gen_venice#readme
+version: "<image plugin version>"
+capabilities:
+  provides_tools: []
+  provides_hooks: []
+  provides_middleware: []
+  requires_env:
+    - VENICE_API_KEY
+```
