@@ -561,6 +561,37 @@ def test_catalog_fills_model_capabilities(plugin) -> None:
     }
 
 
+def test_fallback_models_are_live_in_the_catalog_snapshot(plugin) -> None:
+    # GET /models?type=text as of 2026-12-02, one model per line, keeping only
+    # the fields this test reads. It does not follow the live catalog: refresh
+    # it whenever fallback_models changes, with:
+    #
+    #   curl -s 'https://api.venice.ai/api/v1/models?type=text' | jq -c '
+    #     .data[] | {id, type, model_spec: {
+    #       offline: .model_spec.offline,
+    #       capabilities: {supportsFunctionCalling:
+    #         .model_spec.capabilities.supportsFunctionCalling},
+    #       deprecation: .model_spec.deprecation}}
+    #     | del(.. | nulls)' > tests/fixtures/models-text.jsonl
+    snapshot = [
+        json.loads(line)
+        for line in (ROOT / "tests/fixtures/models-text.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    ]
+    venice = plugin.module.venice
+    plugin.response = _catalog(*snapshot)
+
+    listed = venice.fetch_models()
+    deprecated = {
+        model["id"] for model in snapshot if model["model_spec"].get("deprecation")
+    }
+    expected = [*venice.fallback_models, venice.default_aux_model]
+
+    assert [model for model in expected if model not in listed] == []
+    assert [model for model in expected if model in deprecated] == []
+
+
 def _install_cost_result(monkeypatch: pytest.MonkeyPatch) -> type:
     @dataclass(frozen=True)
     class CostResult:

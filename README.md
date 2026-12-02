@@ -67,12 +67,12 @@ model:
   default: zai-org-glm-5-2
 ```
 
-The live picker fetches `GET /models?type=text` and filters out offline, non-text, and non-tool-capable models. If that fails, these curated fallbacks are used (refreshed 2026-07-16 from the Venice catalog):
+The live picker fetches `GET /models?type=text` and filters out offline, non-text, and non-tool-capable models. If that fails, these curated fallbacks are used (refreshed 2026-12-02 from the Venice catalog):
 
 | Role                 | Model ID                                                 |
 | -------------------- | -------------------------------------------------------- |
 | Recommended default  | `zai-org-glm-5-2`                                        |
-| GLM 5                | `zai-org-glm-5`                                          |
+| GLM 5.3              | `z-ai-glm-5-3`                                           |
 | Grok                 | `grok-4-5`                                               |
 | Qwen 3.7             | `qwen-3-7-max`, `qwen-3-7-plus`                          |
 | DeepSeek V4          | `deepseek-v4-pro`, `deepseek-v4-flash`                   |
@@ -80,7 +80,7 @@ The live picker fetches `GET /models?type=text` and filters out offline, non-tex
 | Claude (anonymized)  | `claude-opus-4-8`, `claude-sonnet-5`                     |
 | Gemini               | `gemini-3-5-flash`                                       |
 | Uncensored           | `venice-uncensored-1-2`                                  |
-| Code                 | `qwen3-coder-480b-a35b-instruct-turbo`, `kimi-k2-7-code` |
+| Code                 | `qwen3-coder-480b-a35b-instruct-turbo`, `kimi-k3-1-pro`  |
 | Vision               | `qwen3-vl-235b-a22b`                                     |
 | Fast / aux           | `deepseek-v4-flash`                                      |
 

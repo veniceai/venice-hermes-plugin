@@ -720,20 +720,20 @@ else:
         models_url="https://api.venice.ai/api/v1/models?type=text",
         auth_type="api_key",
         # Cheap tool-capable default for compression / titles / vision-aux.
-        # Catalog refreshed 2026-07-16 from GET /models?type=text.
+        # Catalog refreshed 2026-12-02 from GET /models?type=text.
         default_aux_model="deepseek-v4-flash",
         fallback_models=(
             # Flagship private / current generation
             "zai-org-glm-5-2",
-            "zai-org-glm-5",
+            "z-ai-glm-5-3",
             "grok-4-5",
             "qwen-3-7-max",
             "qwen-3-7-plus",
             "deepseek-v4-pro",
             "deepseek-v4-flash",
             "minimax-m3-preview",
-            "kimi-k2-7-code",
-            "xiaomi-mimo-v2-5",
+            "kimi-k3-1-pro",
+            "xiaomi-mimo-v2-6-flash",
             # Anonymized frontier (OpenAI / Anthropic / Google via Venice)
             "openai-gpt-56-luna",
             "openai-gpt-56-terra",
@@ -746,7 +746,7 @@ else:
             "qwen3-vl-235b-a22b",
             # Previous generation, still served
             "zai-org-glm-4.7",
-            "qwen3-235b-a22b-thinking-2507",
+            "qwen3-235b-a22b-instruct-2507",
         ),
     )
 
