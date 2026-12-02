@@ -1,7 +1,7 @@
-name: venice-image
+name: venice-media
 kind: backend
 version: 0.1.0
-description: Venice AI — privacy-first image generation, editing, and upscaling
+description: Venice AI — privacy-first image and video generation, editing, and upscaling
 author: Venice AI
 requires_hermes: ">=0.22.6"
 requires_env:

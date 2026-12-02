@@ -34,7 +34,7 @@ hermes-provider-venice = "hermes_provider_venice_cli:main"
 
 [project.entry-points."hermes_agent.plugins"]
 venice = "hermes_provider_venice"
-venice-image = "hermes_image_gen_venice"
+venice-media = "hermes_media_venice"
 
 [project.entry-points."hermes_agent.model_providers"]
 venice = "hermes_provider_venice:register"
@@ -46,7 +46,7 @@ build-backend = "uv_build"
 [tool.uv.build-backend]
 module-name = [
     "hermes_provider_venice",
-    "hermes_image_gen_venice",
+    "hermes_media_venice",
     "hermes_provider_venice_cli",
 ]
 source-include = [
