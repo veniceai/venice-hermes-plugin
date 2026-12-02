@@ -77,22 +77,23 @@ def plugin(monkeypatch: pytest.MonkeyPatch):
     sys.modules.pop("hermes_provider_venice", None)
     module = importlib.import_module("hermes_provider_venice")
     harness.module = module
-    harness.real_opener = module._OPENER
+    harness.real_open_catalog_request = module._open_catalog_request
 
-    class Opener:
-        def open(self, req: urllib.request.Request, timeout: float) -> _Response:
-            harness.requests.append(
-                types.SimpleNamespace(
-                    url=req.full_url,
-                    authorization=req.get_header("Authorization"),
-                    user_agent=req.get_header("User-agent"),
-                )
+    def fake_open_catalog_request(
+        req: urllib.request.Request, timeout: float
+    ) -> _Response:
+        harness.requests.append(
+            types.SimpleNamespace(
+                url=req.full_url,
+                authorization=req.get_header("Authorization"),
+                user_agent=req.get_header("User-agent"),
             )
-            if harness.response is None:
-                raise OSError("no catalog response configured")
-            if isinstance(harness.response, BaseException):
-                raise harness.response
-            return _Response(harness.response)
+        )
+        if harness.response is None:
+            raise OSError("no catalog response configured")
+        if isinstance(harness.response, BaseException):
+            raise harness.response
+        return _Response(harness.response)
 
     class Thread:
         def __init__(self, *, target, name: str, daemon: bool) -> None:
@@ -106,7 +107,7 @@ def plugin(monkeypatch: pytest.MonkeyPatch):
             harness.pending.pop(0)()
 
     harness.run_background = run_background
-    monkeypatch.setattr(module, "_OPENER", Opener())
+    monkeypatch.setattr(module, "_open_catalog_request", fake_open_catalog_request)
     monkeypatch.setattr(module, "threading", types.SimpleNamespace(Thread=Thread))
     yield harness
     sys.modules.pop("hermes_provider_venice", None)
@@ -285,17 +286,59 @@ def test_catalog_fetch_rejects_oversized_response(
     assert plugin.module.venice.fetch_models(api_key="secret") is None
 
 
-def test_catalog_fetch_never_follows_redirects(plugin) -> None:
+def test_catalog_fetch_uses_hermes_open_credentialed_url(
+    plugin, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module = plugin.module
+    calls: list[tuple[str, float]] = []
+
+    def fake_open_credentialed_url(
+        req: urllib.request.Request, *, timeout: float
+    ) -> _Response:
+        calls.append((req.full_url, timeout))
+        return _Response(_catalog(_TOOL_MODEL))
+
+    urllib_security = types.ModuleType("hermes_cli.urllib_security")
+    urllib_security.open_credentialed_url = fake_open_credentialed_url
+    hermes_cli = types.ModuleType("hermes_cli")
+    hermes_cli.urllib_security = urllib_security
+    monkeypatch.setitem(sys.modules, "hermes_cli", hermes_cli)
+    monkeypatch.setitem(sys.modules, "hermes_cli.urllib_security", urllib_security)
+    monkeypatch.setattr(
+        module, "_open_catalog_request", plugin.real_open_catalog_request
+    )
+
+    assert module.venice.fetch_models(api_key="secret", timeout=4.5) == ["tool-model"]
+    assert calls == [("https://api.venice.ai/api/v1/models?type=text", 4.5)]
+
+
+def test_catalog_fetch_fallback_opener_never_follows_redirects(
+    plugin, monkeypatch: pytest.MonkeyPatch
+) -> None:
     module = plugin.module
     request = urllib.request.Request(
         "https://api.venice.ai/api/v1/models?type=text",
         headers={"Authorization": "Bearer secret"},
     )
+    built_handlers: list[Any] = []
 
-    assert any(
-        isinstance(handler, module._NoRedirect)
-        for handler in plugin.real_opener.handlers
+    class FakeOpener:
+        def open(self, req: urllib.request.Request, timeout: float) -> _Response:
+            return _Response(_catalog(_TOOL_MODEL))
+
+    def fake_build_opener(*handlers: Any) -> FakeOpener:
+        built_handlers.extend(handlers)
+        return FakeOpener()
+
+    monkeypatch.setitem(sys.modules, "hermes_cli", None)
+    monkeypatch.setitem(sys.modules, "hermes_cli.urllib_security", None)
+    monkeypatch.setattr(module.urllib.request, "build_opener", fake_build_opener)
+    monkeypatch.setattr(
+        module, "_open_catalog_request", plugin.real_open_catalog_request
     )
+
+    assert module.venice.fetch_models(api_key="secret") == ["tool-model"]
+    assert module._NoRedirect in built_handlers
     assert (
         module._NoRedirect().redirect_request(
             request, None, 302, "Found", {}, "https://elsewhere.example/models"
