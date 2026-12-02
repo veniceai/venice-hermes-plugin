@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib
 import importlib.metadata
 import json
+import logging
 import sys
 import tomllib
 import types
@@ -325,6 +326,59 @@ def test_failed_fetch_waits_before_retrying(plugin, clock) -> None:
     plugin.response = _catalog(_EFFORT_MODEL)
     assert venice.live_context_length("effort-model", api_key="secret") == 262_144
     assert len(plugin.requests) == 2
+
+
+def test_catalog_fetch_failure_warns_once_until_recovery(
+    plugin, clock, caplog: pytest.LogCaptureFixture
+) -> None:
+    venice = plugin.module.venice
+    plugin.response = OSError("certificate verify failed")
+
+    with caplog.at_level(logging.DEBUG, logger=plugin.module.logger.name):
+        assert venice.fetch_models(api_key="super-secret-key") is None
+        clock.advance(plugin.module._CATALOG_RETRY_SECONDS)
+        assert venice.fetch_models(api_key="super-secret-key") is None
+
+        warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+        debugs = [r for r in caplog.records if r.levelno == logging.DEBUG]
+        assert len(warnings) == 1
+        assert "certificate verify failed" in warnings[0].getMessage()
+        assert "super-secret-key" not in warnings[0].getMessage()
+        assert len(debugs) == 1
+
+        # Recovery clears the failure flag, so a later outage warns again once.
+        clock.advance(plugin.module._CATALOG_RETRY_SECONDS)
+        plugin.response = _catalog(_TOOL_MODEL)
+        assert venice.fetch_models(api_key="super-secret-key") == ["tool-model"]
+
+        clock.advance(plugin.module._CATALOG_TTL_SECONDS)
+        plugin.response = OSError("timed out")
+        assert venice.fetch_models(api_key="super-secret-key") == ["tool-model"]
+        warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+        assert len(warnings) == 2
+        assert "timed out" in warnings[1].getMessage()
+
+
+def test_fetch_models_warns_once_when_catalog_has_no_tool_capable_models(
+    plugin, caplog: pytest.LogCaptureFixture
+) -> None:
+    venice = plugin.module.venice
+    plugin.response = _catalog({"id": "plain-openai-proxy-model", "type": "text"})
+
+    with caplog.at_level(logging.WARNING, logger=plugin.module.logger.name):
+        assert venice.fetch_models(api_key="secret") is None
+        assert venice.fetch_models(api_key="secret") is None
+        assert len(caplog.records) == 1
+        assert "supportsFunctionCalling=true" in caplog.records[0].getMessage()
+
+        venice.invalidate_catalog_cache()
+        plugin.response = _catalog(_TOOL_MODEL)
+        assert venice.fetch_models(api_key="secret") == ["tool-model"]
+
+        venice.invalidate_catalog_cache()
+        plugin.response = _catalog({"id": "still-no-tools", "type": "text"})
+        assert venice.fetch_models(api_key="secret") is None
+        assert len(caplog.records) == 2
 
 
 def test_failure_without_key_does_not_block_a_request_with_one(plugin) -> None:

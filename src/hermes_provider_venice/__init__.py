@@ -79,6 +79,7 @@ _cache_lock = threading.Lock()
 _catalogs: dict[str, _Catalog] = {}
 # Base URL -> (time.monotonic() of the failure, whether the request had a key).
 _failures: dict[str, tuple[float, bool]] = {}
+_empty_tool_warnings: set[str] = set()
 _refreshing: set[str] = set()
 
 
@@ -376,12 +377,11 @@ def _fetch(
     api_key: str | None,
     headers: Mapping[str, str] | None,
     timeout: float,
-) -> dict[str, dict[str, Any]] | None:
+) -> dict[str, dict[str, Any]]:
     """Fetch and parse ``GET {base_url}/models?type=text``.
 
-    Sends the API key only to HTTPS or loopback base URLs. Returns ``None`` on
-    any network or parse failure, or for responses over
-    :data:`_MAX_CATALOG_BYTES`.
+    Sends the API key only to HTTPS or loopback base URLs. Raises on network,
+    HTTP, size-limit, or JSON parse failures.
     """
     request = urllib.request.Request(f"{base_url}/models?type=text")
     if api_key and _can_send_credentials(base_url):
@@ -390,15 +390,11 @@ def _fetch(
     for key, value in (headers or {}).items():
         request.add_header(key, value)
 
-    try:
-        with _OPENER.open(request, timeout=timeout) as response:
-            raw = response.read(_MAX_CATALOG_BYTES + 1)
-        if len(raw) > _MAX_CATALOG_BYTES:
-            raise ValueError("Venice catalog response is too large")
-        return _parse_catalog(json.loads(raw.decode("utf-8")))
-    except Exception as exc:
-        logger.debug("Venice catalog fetch from %s failed: %s", base_url, exc)
-        return None
+    with _OPENER.open(request, timeout=timeout) as response:
+        raw = response.read(_MAX_CATALOG_BYTES + 1)
+    if len(raw) > _MAX_CATALOG_BYTES:
+        raise ValueError("Venice catalog response is too large")
+    return _parse_catalog(json.loads(raw.decode("utf-8")))
 
 
 venice: Any | None = None
@@ -460,16 +456,34 @@ else:
                 if _retry_blocked(failure, has_key=bool(api_key), now=now):
                     return cached.models if cached else None
 
-            models = _fetch(base, api_key, self.default_headers, timeout)
+            error: Exception | None = None
+            try:
+                models: dict[str, dict[str, Any]] | None = _fetch(
+                    base, api_key, self.default_headers, timeout
+                )
+            except Exception as exc:
+                models = None
+                error = exc
             with _cache_lock:
                 if models is None:
+                    was_failing = base in _failures
                     _failures[base] = (time.monotonic(), bool(api_key))
                 else:
+                    was_failing = False
                     _catalogs[base] = _Catalog(
                         models, time.monotonic(), datetime.now(UTC)
                     )
                     _failures.pop(base, None)
             if models is None:
+                if not was_failing:
+                    logger.warning(
+                        "Venice catalog fetch from %s failed (%s); "
+                        "using cached or fallback models",
+                        base,
+                        error,
+                    )
+                else:
+                    logger.debug("Venice catalog fetch from %s failed: %s", base, error)
                 return cached.models if cached else None
 
             # Older Hermes releases have no model_capabilities field.
@@ -604,6 +618,7 @@ else:
             timeout: float = _CATALOG_TIMEOUT_SECONDS,
         ) -> list[str] | None:
             """Return online text models that can support an agent tool loop."""
+            base = self._base(base_url)
             models = self._fetch_catalog(
                 api_key=api_key or self._api_key(),
                 base_url=base_url,
@@ -612,12 +627,27 @@ else:
             if not models:
                 return None
 
-            return [
+            tool_models = [
                 model_id
                 for model_id, metadata in models.items()
                 if metadata.get("capabilities", {}).get("supportsFunctionCalling")
                 is True
-            ] or None
+            ]
+            if not tool_models:
+                with _cache_lock:
+                    already_warned = base in _empty_tool_warnings
+                    _empty_tool_warnings.add(base)
+                if not already_warned:
+                    logger.warning(
+                        "Venice catalog from %s returned %d text model(s), none with "
+                        "supportsFunctionCalling=true; using fallback models",
+                        base,
+                        len(models),
+                    )
+                return None
+            with _cache_lock:
+                _empty_tool_warnings.discard(base)
+            return tool_models
 
         def live_context_length(
             self, model: str, *, api_key: str = "", base_url: str = ""
@@ -661,6 +691,7 @@ else:
             with _cache_lock:
                 _catalogs.clear()
                 _failures.clear()
+                _empty_tool_warnings.clear()
 
     venice = VeniceProfile(
         name="venice",
