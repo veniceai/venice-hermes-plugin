@@ -85,7 +85,8 @@ _refreshing: set[str] = set()
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    # Never follow redirects, so the API key is never forwarded to another host.
+    # Fallback outside Hermes: never follow redirects so the API key is never
+    # forwarded to another host.
     def redirect_request(
         self,
         req: urllib.request.Request,
@@ -98,7 +99,20 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-_OPENER = urllib.request.build_opener(_NoRedirect)
+def _open_catalog_request(request: urllib.request.Request, timeout: float) -> Any:
+    """Open a catalog request through Hermes's credentialed URL helper.
+
+    ``hermes_cli.urllib_security.open_credentialed_url`` installs Hermes's
+    platform TLS trust store (``truststore``) on demand, preserves user/proxy
+    openers, and strips credentials on cross-origin redirects. When running
+    outside Hermes (or on an older release without that helper), falls back to
+    a fresh no-redirect ``urllib`` opener.
+    """
+    try:
+        from hermes_cli.urllib_security import open_credentialed_url
+    except ImportError:
+        return urllib.request.build_opener(_NoRedirect).open(request, timeout=timeout)
+    return open_credentialed_url(request, timeout=timeout)
 
 
 def _catalog_key(base_url: str) -> str:
@@ -392,7 +406,7 @@ def _fetch(
     for key, value in (headers or {}).items():
         request.add_header(key, value)
 
-    with _OPENER.open(request, timeout=timeout) as response:
+    with _open_catalog_request(request, timeout=timeout) as response:
         raw = response.read(_MAX_CATALOG_BYTES + 1)
     if len(raw) > _MAX_CATALOG_BYTES:
         raise ValueError("Venice catalog response is too large")

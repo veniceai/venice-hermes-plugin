@@ -105,7 +105,7 @@ Everything goes through Hermes's documented provider hooks; the plugin doesn't p
 - Hermes sends your prompts, tool definitions, tool results and `VENICE_API_KEY` to `api.venice.ai`, or to `VENICE_BASE_URL` if you set it.
 - Venice's catalog marks each model as `private` or `anonymized`. Venice passes requests for anonymized models, such as the Claude, GPT and Gemini models, on to the company that serves them. See the [Venice documentation](https://docs.venice.ai) for details.
 - The plugin itself downloads Venice's model catalog (`GET /models?type=text`) with your key when Hermes lists models or looks up a context window. It also downloads it when Hermes sends a request and the cached copy is missing or more than five minutes old; that download runs on a short-lived background thread so the request doesn't wait.
-- The catalog is kept in memory only. The key is sent only over HTTPS or to a loopback address, and catalog requests never follow redirects.
+- The catalog is kept in memory only. The key is sent only over HTTPS or to a loopback address; catalog requests go through Hermes's credentialed HTTP helper, which uses your system TLS trust store and strips credentials on cross-origin redirects (or refuses redirects when run outside Hermes).
 - The plugin collects no telemetry and doesn't read or write files. The separate `hermes-provider-venice` command, available only in the Python package, copies the plugin into `$HERMES_HOME`.
 
 ## Develop
