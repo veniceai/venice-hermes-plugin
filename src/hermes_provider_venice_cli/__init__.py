@@ -19,8 +19,8 @@ from pathlib import Path
 
 PLUGIN_NAME = "venice"
 PLUGIN_PACKAGE = "hermes_provider_venice"
-IMAGE_PLUGIN_NAME = "venice-image"
-IMAGE_PLUGIN_PACKAGE = "hermes_image_gen_venice"
+MEDIA_PLUGIN_NAME = "venice-media"
+MEDIA_PLUGIN_PACKAGE = "hermes_media_venice"
 
 
 def _hermes_home() -> Path:
@@ -65,9 +65,9 @@ def install(*, force: bool = False) -> Path:
     return _copy_plugin(src, dest, force=force)
 
 
-def install_image_gen(*, force: bool = False) -> Path:
-    src = _package_dir(IMAGE_PLUGIN_PACKAGE)
-    dest = _hermes_home() / "plugins" / "image_gen" / IMAGE_PLUGIN_NAME
+def install_media(*, force: bool = False) -> Path:
+    src = _package_dir(MEDIA_PLUGIN_PACKAGE)
+    dest = _hermes_home() / "plugins" / MEDIA_PLUGIN_NAME
     return _copy_plugin(src, dest, force=force)
 
 
@@ -79,9 +79,9 @@ def status() -> None:
     else:
         print(f"not installed (expected {dest})")
         sys.exit(1)
-    image_dest = _hermes_home() / "plugins" / "image_gen" / IMAGE_PLUGIN_NAME
-    if (image_dest / "__init__.py").is_file():
-        print(f"image-gen installed: {image_dest}")
+    media_dest = _hermes_home() / "plugins" / MEDIA_PLUGIN_NAME
+    if (media_dest / "__init__.py").is_file():
+        print(f"media installed: {media_dest}")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -101,11 +101,11 @@ def main(argv: list[str] | None = None) -> None:
         help="Replace an existing install",
     )
 
-    install_img_p = sub.add_parser(
-        "install-image",
-        help="Copy the image-gen plugin into $HERMES_HOME/plugins/image_gen/venice-image/",
+    install_media_p = sub.add_parser(
+        "install-media",
+        help="Copy the media (image + video) plugin into $HERMES_HOME/plugins/venice-media/",
     )
-    install_img_p.add_argument(
+    install_media_p.add_argument(
         "--force",
         action="store_true",
         help="Replace an existing install",
@@ -130,18 +130,19 @@ def main(argv: list[str] | None = None) -> None:
         print("     or set model.provider: venice in config.yaml")
         return
 
-    if args.cmd == "install-image":
+    if args.cmd == "install-media":
         try:
-            dest = install_image_gen(force=args.force)
+            dest = install_media(force=args.force)
         except (FileExistsError, RuntimeError) as exc:
             print(exc, file=sys.stderr)
             sys.exit(1)
-        print(f"Installed Venice image-gen plugin → {dest}")
+        print(f"Installed Venice media plugin → {dest}")
         print()
         print("Next steps:")
         print("  1. Add VENICE_API_KEY to ~/.hermes/.env")
-        print("  2. hermes plugins enable image_gen/venice-image")
+        print("  2. hermes plugins enable venice-media")
         print("  3. hermes config set image_gen.provider venice")
+        print("     hermes config set video_gen.provider venice")
         return
 
     if args.cmd == "status":

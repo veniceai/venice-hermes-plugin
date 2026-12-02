@@ -83,24 +83,24 @@ only after a reviewed pull request to `NousResearch/hermes-agent` pins it.
 To ship a later release to catalog users, open a new pull request that changes
 `sha` and `version` together.
 
-## Image generation plugin catalog entry (`venice-image`)
+## Media plugin catalog entry (`venice-media`)
 
-To submit the companion image-generation plugin, run the catalog check on
-`src/hermes_image_gen_venice` and add `plugin-catalog/venice-image.yaml`:
+To submit the companion media (image + video) plugin, run the catalog check on
+`src/hermes_media_venice` and add `plugin-catalog/venice-media.yaml`:
 
 ```yaml
-name: venice-image
-title: Venice AI Image Generation
+name: venice-media
+title: Venice AI Media (Image & Video)
 repo: https://github.com/veniceai/venice-hermes-plugin
 sha: <full commit SHA>
-subdir: src/hermes_image_gen_venice
-description: "Venice AI image generation, editing, and upscaling as an image_gen provider (image_gen.provider: venice, default model krea-2-turbo). Disclosure — sends prompts, optional source/reference images, and VENICE_API_KEY (read through Hermes secret scope) to api.venice.ai (or VENICE_BASE_URL); every generation, edit, and upscale spends Venice credits with no separate Hermes approval prompt. Private models run on Venice infrastructure and anonymized models route upstream to third-party vendors; safe_mode defaults to true (configurable). Downloads Venice's image/edit catalogs into an in-memory cache, validates local edit source paths via Hermes file safety, and saves outputs under $HERMES_HOME/cache/generated/images/. No telemetry, shell commands, self-updates, or extra Python dependencies."
+subdir: src/hermes_media_venice
+description: "Venice AI image generation, editing, upscaling, and video generation backends for image_generate (image_gen.provider: venice, default krea-2-turbo) and video_generate (video_gen.provider: venice, default grok-imagine-1-5-private) in one plugin. Disclosure — sends prompts, optional source/reference images, and VENICE_API_KEY (read through Hermes secret scope) to api.venice.ai (or VENICE_BASE_URL); every generation, edit, upscale, and video queue call spends Venice credits with no separate Hermes approval prompt. Private models run on Venice infrastructure and anonymized models route upstream to third-party vendors; image safe_mode defaults to true (configurable). Downloads Venice's image/edit/video catalogs into an in-memory cache, downloads completed private videos from pre-signed download_url links without sending VENICE_API_KEY (then revokes them via DELETE), validates local edit source paths via Hermes file safety, and saves outputs under $HERMES_HOME/cache/generated/images/ and $HERMES_HOME/cache/generated/videos/. No telemetry, shell commands, self-updates, or extra Python dependencies."
 maintainer: veniceai
 tier: community
 category: tools
 requires_hermes: ">=0.22.6"
-docs_url: https://github.com/veniceai/venice-hermes-plugin/tree/main/src/hermes_image_gen_venice#readme
-version: "<image plugin version>"
+docs_url: https://github.com/veniceai/venice-hermes-plugin/tree/main/src/hermes_media_venice#readme
+version: "<media plugin version>"
 capabilities:
   provides_tools: []
   provides_hooks: []
