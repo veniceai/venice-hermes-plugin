@@ -82,7 +82,9 @@ def plugin(monkeypatch: pytest.MonkeyPatch):
         def open(self, req: urllib.request.Request, timeout: float) -> _Response:
             harness.requests.append(
                 types.SimpleNamespace(
-                    url=req.full_url, authorization=req.get_header("Authorization")
+                    url=req.full_url,
+                    authorization=req.get_header("Authorization"),
+                    user_agent=req.get_header("User-agent"),
                 )
             )
             if harness.response is None:
@@ -248,6 +250,19 @@ def test_catalog_fetch_sends_key_over_https_and_loopback(plugin, base_url: str) 
         "tool-model"
     ]
     assert plugin.requests[0].authorization == "Bearer secret"
+
+
+def test_catalog_fetch_sends_plugin_user_agent_and_respects_override(plugin) -> None:
+    module = plugin.module
+    plugin.response = _catalog(_TOOL_MODEL)
+
+    assert module.venice.fetch_models(api_key="secret") == ["tool-model"]
+    assert plugin.requests[0].user_agent == f"venice-hermes-plugin/{module.__version__}"
+
+    module.venice.invalidate_catalog_cache()
+    module.venice.default_headers = {"user-agent": "custom-client/2.0"}
+    assert module.venice.fetch_models(api_key="secret") == ["tool-model"]
+    assert plugin.requests[1].user_agent == "custom-client/2.0"
 
 
 def test_catalog_fetch_withholds_key_over_plain_http(plugin) -> None:
