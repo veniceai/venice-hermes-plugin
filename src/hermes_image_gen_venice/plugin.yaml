@@ -1,0 +1,11 @@
+name: venice-image
+kind: backend
+version: 0.1.0
+description: Venice AI — privacy-first image generation, editing, and upscaling
+author: Venice AI
+requires_hermes: ">=0.22.6"
+requires_env:
+  - name: VENICE_API_KEY
+    description: Venice API key
+    url: https://venice.ai/settings/api
+    secret: true
