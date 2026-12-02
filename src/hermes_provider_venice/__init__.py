@@ -48,6 +48,7 @@ _CATALOG_RETRY_SECONDS = 60.0
 _CATALOG_TIMEOUT_SECONDS = 8.0
 # The live text catalog is under 200 KB; anything far larger is not a catalog.
 _MAX_CATALOG_BYTES = 8 * 1024 * 1024
+_CATALOG_USER_AGENT = f"venice-hermes-plugin/{__version__}"
 
 _SUBCENT = Decimal("0.01")
 
@@ -387,6 +388,7 @@ def _fetch(
     if api_key and _can_send_credentials(base_url):
         request.add_header("Authorization", f"Bearer {api_key}")
     request.add_header("Accept", "application/json")
+    request.add_header("User-Agent", _CATALOG_USER_AGENT)
     for key, value in (headers or {}).items():
         request.add_header(key, value)
 
