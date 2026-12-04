@@ -177,29 +177,44 @@ def _price_per_token(value: Any) -> str | None:
     return format(price, "f")
 
 
-def _parse_pricing(model_spec: dict[str, Any]) -> dict[str, str]:
-    """Extract per-token pricing from a model's ``model_spec.pricing`` block.
-
-    Maps Venice's price keys onto ``prompt`` / ``completion`` /
-    ``cache_read`` / ``cache_write``. Returns an empty dict when no pricing
-    is present.
-    """
-    raw_pricing = model_spec.get("pricing")
-    if not isinstance(raw_pricing, dict):
-        return {}
-
+def _parse_rates(raw_pricing: dict[str, Any]) -> dict[str, str]:
+    """Map one Venice price block's per-million rates onto per-token rates."""
     key_map = {
         "input": "prompt",
         "output": "completion",
         "cache_input": "cache_read",
         "cache_write": "cache_write",
-        "cache_output": "cache_write",
     }
     pricing: dict[str, str] = {}
     for source, target in key_map.items():
         value = _price_per_token(raw_pricing.get(source))
         if value is not None:
             pricing[target] = value
+    return pricing
+
+
+def _parse_pricing(model_spec: dict[str, Any]) -> dict[str, Any]:
+    """Extract per-token pricing from a model's ``model_spec.pricing`` block.
+
+    Maps Venice's price keys onto ``prompt`` / ``completion`` /
+    ``cache_read`` / ``cache_write``. A long-context ``extended`` block is
+    kept under ``extended`` with its ``context_token_threshold`` and its
+    rates mapped the same way. Returns an empty dict when no pricing is
+    present.
+    """
+    raw_pricing = model_spec.get("pricing")
+    if not isinstance(raw_pricing, dict):
+        return {}
+
+    pricing: dict[str, Any] = dict(_parse_rates(raw_pricing))
+    extended = raw_pricing.get("extended")
+    if isinstance(extended, dict) and _is_positive_int(
+        extended.get("context_token_threshold")
+    ):
+        pricing["extended"] = {
+            "context_token_threshold": extended["context_token_threshold"],
+            **_parse_rates(extended),
+        }
     return pricing
 
 
@@ -351,27 +366,54 @@ def _model_capabilities(
     return result
 
 
-def _usage_cost_usd(pricing: dict[str, str], usage: Any) -> Decimal | None:
+def _usage_cost_usd(pricing: dict[str, Any], usage: Any) -> Decimal | None:
     """Price one response's token usage from per-token rates, as Hermes does.
 
-    Returns ``None`` when tokens of some kind were used but the model has no
-    rate for them, so the cost reads as unknown rather than too low.
+    When the prompt (input, cache-read and cache-write tokens, Hermes's
+    ``prompt_tokens``) is larger than the model's extended
+    ``context_token_threshold``, only the extended rates apply, to the whole
+    request.
+
+    Returns ``None`` when tokens of some kind were used but the applicable
+    rates have none for them, or when a token count is not a number, so the
+    cost reads as unknown rather than too low.
     """
-    amount = Decimal(0)
-    for tokens_field, rate_key in (
+    fields = (
         ("input_tokens", "prompt"),
         ("output_tokens", "completion"),
         ("cache_read_tokens", "cache_read"),
         ("cache_write_tokens", "cache_write"),
-    ):
-        tokens = getattr(usage, tokens_field, 0) or 0
+    )
+    try:
+        tokens = {
+            tokens_field: Decimal(getattr(usage, tokens_field, 0) or 0)
+            for tokens_field, _ in fields
+        }
+    except (InvalidOperation, TypeError, ValueError):
+        return None
+    if not all(count.is_finite() for count in tokens.values()):
+        return None
+
+    extended = pricing.get("extended")
+    if extended:
+        prompt_tokens = (
+            tokens["input_tokens"]
+            + tokens["cache_read_tokens"]
+            + tokens["cache_write_tokens"]
+        )
+        if prompt_tokens > extended["context_token_threshold"]:
+            pricing = extended
+
+    amount = Decimal(0)
+    for tokens_field, rate_key in fields:
+        count = tokens[tokens_field]
         rate = pricing.get(rate_key)
         if rate is None:
-            if tokens:
+            if count:
                 return None
             continue
         try:
-            amount += Decimal(tokens) * Decimal(rate)
+            amount += count * Decimal(rate)
         except (InvalidOperation, TypeError, ValueError):
             return None
     return amount

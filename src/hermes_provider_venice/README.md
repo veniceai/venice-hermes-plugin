@@ -36,7 +36,7 @@ To send requests through another endpoint, such as a proxy, set `VENICE_BASE_URL
 
 - Lists Venice's online, tool-capable text models in the model picker, with a curated fallback list when the catalog can't be fetched.
 - Reads each model's context window, token prices, and tool, vision and reasoning support from Venice's live model catalog.
-- Estimates the cost of each response from Venice's per-model token prices.
+- Estimates the cost of each response from Venice's per-model token prices, including the higher long-context prices some models charge for large prompts.
 - Maps Hermes's reasoning settings onto Venice's. Turning reasoning off sends `reasoning.enabled: false`. An effort level is moved to the nearest level the model supports, and left out for models with a fixed reasoning budget.
 - Turns off Venice's default system prompt, because Hermes sends its own.
 - Sends the Hermes session id as `prompt_cache_key`, so a conversation's requests share a prompt cache.

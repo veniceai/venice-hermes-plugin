@@ -95,6 +95,7 @@ Full catalog: `https://api.venice.ai/api/v1/models?type=text` or [https://docs.v
 - Filters the live catalog to online, text, tool-capable models
 - Resolves each model's context window from Venice's live catalog
 - Estimates the cost of each response from Venice's per-model token prices, which Hermes's generic OpenAI-compatible pricing parser cannot read (Venice publishes per-million rates as `{usd, diem}` objects)
+- Uses a model's extended long-context prices for the whole request when the prompt is larger than the model's threshold, as Venice's API spec describes
 - Gives Hermes each model's tool, vision and reasoning support, which feeds the model picker's badges and image routing
 - Maps Hermes reasoning controls to Venice's recommended disable and model-supported effort parameters, clamping unsupported effort levels and omitting effort entirely for models that reason with a fixed budget
 
