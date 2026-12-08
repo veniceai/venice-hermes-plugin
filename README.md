@@ -122,7 +122,7 @@ image_gen:
   provider: venice
   model: krea-2-turbo
   venice:
-    safe_mode: true # default: true (blur mature content); set false to disable
+    # safe_mode: true # optional override; omit to follow your API key's safeMode setting
 
 video_gen:
   provider: venice
@@ -137,7 +137,7 @@ See [`src/hermes_media_venice/README.md`](src/hermes_media_venice/README.md) for
 - Venice's catalog marks each model as `private` or `anonymized`. Venice passes requests for anonymized models, such as the Claude, GPT and Gemini models, on to the company that serves them. See the [Venice documentation](https://docs.venice.ai) for details.
 - The chat plugin downloads Venice's model catalog (`GET /models?type=text`) with your key when Hermes lists models or looks up a context window. It also downloads it when Hermes sends a request and the cached copy is missing or more than five minutes old; that download runs on a short-lived background thread so the request doesn't wait.
 - The media plugin (`venice-media`) sends image/video prompts, optional source/reference images, and `VENICE_API_KEY` to `api.venice.ai` (or `VENICE_BASE_URL`), spends Venice credits per generation/edit/upscale/video job with no separate approval prompt, downloads Venice's image/edit/video catalogs (`GET /models?type=image`, `type=inpaint`, `type=video`) with a 5-minute in-memory cache, downloads completed private video outputs from pre-signed `download_url` links without sending `VENICE_API_KEY` (then revokes them via `DELETE`), validates local edit source paths against Hermes's file-safety guard, and writes generated outputs to `$HERMES_HOME/cache/generated/images/` and `$HERMES_HOME/cache/generated/videos/`.
-- Both plugins keep catalogs in memory only, send the key only over HTTPS or to a loopback address, and collect no telemetry. Chat catalog requests go through Hermes's credentialed HTTP helper (which uses your system TLS trust store and strips credentials on cross-origin redirects, or refuses redirects outside Hermes), and media requests never follow redirects. The separate `hermes-provider-venice` command, available only in the Python package, copies the plugins into `$HERMES_HOME`.
+- Both plugins keep catalogs in memory only, send the key only over HTTPS or to a loopback address, route HTTP requests through Hermes's credentialed URL helper (which uses your system TLS trust store and strips credentials on cross-origin redirects, or refuses redirects outside Hermes), and collect no telemetry. The separate `hermes-provider-venice` command, available only in the Python package, copies the plugins into `$HERMES_HOME`.
 
 ## Develop
 

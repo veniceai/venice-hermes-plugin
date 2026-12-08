@@ -297,28 +297,27 @@ def media_plugin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     harness.http = http_mod
     harness.image_mod = image_mod
     harness.video_mod = video_mod
-    harness.real_opener = http_mod._OPENER
+    harness.real_open_request = http_mod._open_request
     harness.image_provider = module.VeniceImageGenProvider()
     harness.video_provider = module.VeniceVideoGenProvider()
 
-    class Opener:
-        def open(self, req: urllib.request.Request, timeout: float) -> _Response:
-            body_json = json.loads(req.data.decode("utf-8")) if req.data else None
-            record = types.SimpleNamespace(
-                url=req.full_url,
-                method=req.get_method(),
-                authorization=req.get_header("Authorization"),
-                user_agent=req.get_header("User-agent"),
-                body=body_json,
-                timeout=timeout,
-            )
-            harness.requests.append(record)
-            if harness.handler is None:
-                raise OSError("no response configured")
-            result = harness.handler(record)
-            if isinstance(result, BaseException):
-                raise result
-            return result
+    def fake_open_request(req: urllib.request.Request, timeout: float) -> _Response:
+        body_json = json.loads(req.data.decode("utf-8")) if req.data else None
+        record = types.SimpleNamespace(
+            url=req.full_url,
+            method=req.get_method(),
+            authorization=req.get_header("Authorization"),
+            user_agent=req.get_header("User-agent"),
+            body=body_json,
+            timeout=timeout,
+        )
+        harness.requests.append(record)
+        if harness.handler is None:
+            raise OSError("no response configured")
+        result = harness.handler(record)
+        if isinstance(result, BaseException):
+            raise result
+        return result
 
     class Thread:
         def __init__(self, *, target, name: str, daemon: bool) -> None:
@@ -334,7 +333,7 @@ def media_plugin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         now[0] += seconds
 
     fake_time = types.SimpleNamespace(monotonic=lambda: now[0], sleep=fake_sleep)
-    monkeypatch.setattr(http_mod, "_OPENER", Opener())
+    monkeypatch.setattr(http_mod, "_open_request", fake_open_request)
     monkeypatch.setattr(image_mod, "threading", types.SimpleNamespace(Thread=Thread))
     monkeypatch.setattr(video_mod, "threading", types.SimpleNamespace(Thread=Thread))
     monkeypatch.setattr(image_mod, "time", fake_time)
@@ -620,7 +619,7 @@ def test_image_catalog_capabilities_and_sizing_families(media_plugin) -> None:
         {"images": [fake_png]}, headers={"x-venice-is-blurred": "true"}
     )
 
-    # 1. Default krea-2-turbo (resolution-tier) + default safe_mode=True
+    # 1. Default krea-2-turbo (resolution-tier); safe_mode omitted to follow key setting
     res = media_plugin.image_provider.generate(
         "Venice canal at dusk",
         aspect_ratio="landscape",
@@ -635,13 +634,13 @@ def test_image_catalog_capabilities_and_sizing_families(media_plugin) -> None:
         "model": "krea-2-turbo",
         "prompt": "Venice canal at dusk",
         "format": "png",
-        "safe_mode": True,
         "hide_watermark": True,
         "aspect_ratio": "16:9",
         "resolution": "2K",
     }
+    assert "safe_mode" not in media_plugin.requests[-1].body
 
-    # 2. Aspect-ratio-only model (flux-2-pro) + magic-byte JPEG extension sniffing
+    # 2. Aspect-ratio-only model (flux-2-pro) + explicit safe_mode=False + JPEG sniffing
     fake_jpg = base64.b64encode(b"\xff\xd8\xff\xe0fakejpeg").decode("ascii")
     media_plugin.handler = lambda _req: _json_response({"images": [fake_jpg]})
     media_plugin.config = {
@@ -660,12 +659,15 @@ def test_image_catalog_capabilities_and_sizing_families(media_plugin) -> None:
     assert body2["safe_mode"] is False
     assert "width" not in body2 and "height" not in body2 and "resolution" not in body2
 
-    # 3. Pixel-based model (venice-sd35)
-    media_plugin.config = {"image_gen": {"model": "venice-sd35"}}
+    # 3. Pixel-based model (venice-sd35) + explicit safe_mode=True override
+    media_plugin.config = {
+        "image_gen": {"model": "venice-sd35", "venice": {"safe_mode": True}}
+    }
     res3 = media_plugin.image_provider.generate("Oil painting", aspect_ratio="square")
     assert res3["success"] is True
     assert media_plugin.requests[-1].body["width"] == 1024
     assert media_plugin.requests[-1].body["height"] == 1024
+    assert media_plugin.requests[-1].body["safe_mode"] is True
     assert "aspect_ratio" not in media_plugin.requests[-1].body
 
 
@@ -938,10 +940,90 @@ def test_user_agent_and_security_guards(media_plugin, tmp_path: Path) -> None:
     assert "Suggested prompt: A safer scene" in err_422["error"]
     assert "secret-key-xyz" not in err_422["error"]
 
-    # Real HTTP opener blocks redirects
-    assert any(
-        isinstance(h, media_plugin.http._NoRedirect)
-        for h in media_plugin.real_opener.handlers
+    # Format HTTP error surfaces credits_refunded and request IDs
+    refunded_msg = media_plugin.http.format_http_error(
+        422,
+        json.dumps(
+            {
+                "error": "Content policy violation",
+                "credits_refunded": True,
+                "venice_request_id": "req-0196abc",
+                "inference_request_id": "inf-0196def",
+            }
+        ).encode("utf-8"),
+    )
+    assert "Content policy violation" in refunded_msg
+    assert "Credits refunded." in refunded_msg
+    assert "request_id=req-0196abc" in refunded_msg
+    assert "inference_request_id=inf-0196def" in refunded_msg
+
+    not_refunded_msg = media_plugin.http.format_http_error(
+        422,
+        json.dumps(
+            {
+                "error": "Output rejected",
+                "credits_refunded": False,
+                "venice_request_id": "req-0196xyz",
+            }
+        ).encode("utf-8"),
+    )
+    assert "Credits not refunded." in not_refunded_msg
+    assert "request_id=req-0196xyz" in not_refunded_msg
+    assert "inference_request_id" not in not_refunded_msg
+
+
+def test_http_uses_hermes_open_credentialed_url_and_no_redirect_fallback(
+    media_plugin, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[tuple[str, float]] = []
+
+    def fake_open_credentialed_url(
+        req: urllib.request.Request, *, timeout: float
+    ) -> _Response:
+        calls.append((req.full_url, timeout))
+        return _json_response({"data": []})
+
+    urllib_security = types.ModuleType("hermes_cli.urllib_security")
+    urllib_security.open_credentialed_url = fake_open_credentialed_url
+    sys.modules["hermes_cli"].urllib_security = urllib_security
+    monkeypatch.setitem(sys.modules, "hermes_cli.urllib_security", urllib_security)
+    monkeypatch.setattr(
+        media_plugin.http, "_open_request", media_plugin.real_open_request
+    )
+
+    assert media_plugin.http.get_json(
+        "https://api.venice.ai/api/v1/models?type=image", api_key="secret", timeout=4.0
+    ) == {"data": []}
+    assert calls == [("https://api.venice.ai/api/v1/models?type=image", 4.0)]
+
+    built_handlers: list[Any] = []
+
+    class FakeOpener:
+        def open(self, req: urllib.request.Request, timeout: float) -> _Response:
+            return _json_response({"data": []})
+
+    def fake_build_opener(*handlers: Any) -> FakeOpener:
+        built_handlers.extend(handlers)
+        return FakeOpener()
+
+    monkeypatch.setitem(sys.modules, "hermes_cli.urllib_security", None)
+    monkeypatch.setattr(
+        media_plugin.http.urllib.request, "build_opener", fake_build_opener
+    )
+
+    assert media_plugin.http.get_json(
+        "https://api.venice.ai/api/v1/models?type=image", api_key="secret"
+    ) == {"data": []}
+    assert media_plugin.http._NoRedirect in built_handlers
+    req = urllib.request.Request(
+        "https://api.venice.ai/api/v1/models?type=image",
+        headers={"Authorization": "Bearer secret"},
+    )
+    assert (
+        media_plugin.http._NoRedirect().redirect_request(
+            req, None, 302, "Found", {}, "https://elsewhere.example/models"
+        )
+        is None
     )
 
 

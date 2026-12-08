@@ -25,7 +25,8 @@ _USER_AGENT = f"venice-hermes-media-plugin/{__version__}"
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    # Never follow redirects, so VENICE_API_KEY is never forwarded to another host.
+    # Fallback outside Hermes: never follow redirects so VENICE_API_KEY is
+    # never forwarded to another host.
     def redirect_request(
         self,
         req: urllib.request.Request,
@@ -38,7 +39,20 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-_OPENER = urllib.request.build_opener(_NoRedirect)
+def _open_request(request: urllib.request.Request, timeout: float) -> Any:
+    """Open a request through Hermes's credentialed URL helper when available.
+
+    ``hermes_cli.urllib_security.open_credentialed_url`` installs Hermes's
+    platform TLS trust store on demand, preserves user/proxy openers, and
+    strips credentials on cross-origin redirects. Outside Hermes (or on an
+    older release without that helper), falls back to a fresh no-redirect
+    ``urllib`` opener.
+    """
+    try:
+        from hermes_cli.urllib_security import open_credentialed_url
+    except ImportError:
+        return urllib.request.build_opener(_NoRedirect).open(request, timeout=timeout)
+    return open_credentialed_url(request, timeout=timeout)
 
 
 class VeniceAPIError(RuntimeError):
@@ -179,6 +193,26 @@ def format_http_error(status: int, raw_body: bytes) -> str:
     recommended = parsed.get("recommended_model")
     if isinstance(recommended, str) and recommended.strip():
         parts.append(f"Recommended model: {recommended.strip()}")
+
+    credits_refunded = parsed.get("credits_refunded")
+    if isinstance(credits_refunded, bool):
+        parts.append(
+            "Credits refunded." if credits_refunded else "Credits not refunded."
+        )
+
+    id_parts: list[str] = []
+    req_id = parsed.get("venice_request_id")
+    if isinstance(req_id, str) and req_id.strip():
+        id_parts.append(f"request_id={req_id.strip()}")
+    inf_id = parsed.get("inference_request_id")
+    if (
+        isinstance(inf_id, str)
+        and inf_id.strip()
+        and inf_id.strip() != (req_id.strip() if isinstance(req_id, str) else "")
+    ):
+        id_parts.append(f"inference_request_id={inf_id.strip()}")
+    if id_parts:
+        parts.append(f"({', '.join(id_parts)})")
     return " ".join(parts)
 
 
@@ -194,7 +228,7 @@ def get_json(
         request.add_header("Authorization", f"Bearer {api_key}")
     request.add_header("Accept", "application/json")
     request.add_header("User-Agent", _USER_AGENT)
-    with _OPENER.open(request, timeout=timeout) as response:
+    with _open_request(request, timeout=timeout) as response:
         raw = response.read(max_bytes + 1)
     if len(raw) > max_bytes:
         raise ValueError("Venice JSON response exceeded size limit")
@@ -235,7 +269,7 @@ def post_json(
         },
     )
     try:
-        with _OPENER.open(request, timeout=timeout) as response:
+        with _open_request(request, timeout=timeout) as response:
             body = response.read(max_response_bytes + 1)
             if len(body) > max_response_bytes:
                 limit_mb = max_response_bytes // (1024 * 1024)
@@ -285,7 +319,7 @@ def fetch_presigned_download(
         headers={"User-Agent": _USER_AGENT, "Accept": "video/mp4, video/*, */*"},
     )
     try:
-        with _OPENER.open(request, timeout=timeout) as response:
+        with _open_request(request, timeout=timeout) as response:
             body = response.read(max_response_bytes + 1)
             if len(body) > max_response_bytes:
                 limit_mb = max_response_bytes // (1024 * 1024)
@@ -326,7 +360,7 @@ def revoke_presigned_download(url: str, *, timeout: float = 10.0) -> None:
         headers={"User-Agent": _USER_AGENT},
     )
     try:
-        with _OPENER.open(request, timeout=timeout):
+        with _open_request(request, timeout=timeout):
             pass
     except Exception as exc:
         logger.debug("Could not revoke Venice download URL: %s", exc)

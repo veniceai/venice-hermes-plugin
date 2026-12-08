@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_MODEL = "krea-2-turbo"
 DEFAULT_EDIT_MODEL = "firered-image-edit"
 DEFAULT_FORMAT = "png"
-DEFAULT_SAFE_MODE = True
+DEFAULT_SAFE_MODE: bool | None = None
 DEFAULT_HIDE_WATERMARK = True
 DEFAULT_UPSCALE_SCALE = 2
 DEFAULT_UPSCALE_CREATIVITY = 0.01
@@ -245,7 +245,8 @@ _failures: dict[str, tuple[float, bool]] = {}
 _refreshing: set[str] = set()
 
 
-def _resolve_safe_mode(venice_cfg: dict[str, Any]) -> bool:
+def _resolve_safe_mode(venice_cfg: dict[str, Any]) -> bool | None:
+    """Return an explicit ``safe_mode`` override, or ``None`` to follow the API key's setting."""
     raw = venice_cfg.get("safe_mode")
     return raw if isinstance(raw, bool) else DEFAULT_SAFE_MODE
 
@@ -575,7 +576,7 @@ def _build_generate_payload(
     *,
     metadata: dict[str, Any] | None,
     resolution: str | None = None,
-    safe_mode: bool = DEFAULT_SAFE_MODE,
+    safe_mode: bool | None = DEFAULT_SAFE_MODE,
     output_format: str = DEFAULT_FORMAT,
     hide_watermark: bool = DEFAULT_HIDE_WATERMARK,
 ) -> dict[str, Any]:
@@ -583,9 +584,10 @@ def _build_generate_payload(
         "model": model_id,
         "prompt": prompt,
         "format": output_format,
-        "safe_mode": safe_mode,
         "hide_watermark": hide_watermark,
     }
+    if safe_mode is not None:
+        payload["safe_mode"] = safe_mode
 
     constraints = (metadata or {}).get("constraints") or {}
     aspect_ratios = constraints.get("aspectRatios")
@@ -619,7 +621,7 @@ def _build_edit_request(
     *,
     edit_metadata: dict[str, Any] | None,
     resolution: str | None = None,
-    safe_mode: bool = DEFAULT_SAFE_MODE,
+    safe_mode: bool | None = DEFAULT_SAFE_MODE,
     output_format: str = DEFAULT_FORMAT,
 ) -> tuple[str, dict[str, Any]]:
     if len(sources) > 1:
@@ -629,7 +631,6 @@ def _build_edit_request(
             "prompt": prompt,
             "images": sources,
             "output_format": output_format,
-            "safe_mode": safe_mode,
         }
     else:
         endpoint = "/image/edit"
@@ -638,8 +639,9 @@ def _build_edit_request(
             "prompt": prompt,
             "image": sources[0],
             "output_format": output_format,
-            "safe_mode": safe_mode,
         }
+    if safe_mode is not None:
+        payload["safe_mode"] = safe_mode
 
     constraints = (edit_metadata or {}).get("constraints") or {}
     resolutions = constraints.get("resolutions")

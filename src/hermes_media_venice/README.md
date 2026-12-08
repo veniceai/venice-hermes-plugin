@@ -35,7 +35,7 @@ image_gen:
   provider: venice
   model: krea-2-turbo
   venice:
-    safe_mode: true                 # default: true (blur mature content); set false to disable
+    # safe_mode: true               # optional override; omit to follow your API key's safeMode setting
     edit_model: firered-image-edit  # optional override; auto-pairs <model>-edit when available
     format: png                     # png (default), webp, or jpeg
     hide_watermark: true            # default: true
@@ -61,7 +61,7 @@ To send requests through another endpoint, such as a proxy, set `VENICE_BASE_URL
 - Adapts sizing parameters per model from Venice's live constraints: `aspect_ratio` + `resolution` (`1K`/`2K`) for resolution-tier models (`krea-2-turbo`, `seedream-v5-5`, `qwen-image-3`, `krea-3`, `gpt-image-2`), `aspect_ratio` only for aspect-ratio models (`flux-2-pro`), and divisor-aligned `width`/`height` for pixel-based models (`venice-sd35`, `z-image-turbo`).
 - Supports image editing via `POST /image/edit` (single image) and `POST /image/multi-edit` (multiple references, up to each model's `maxInputImages`), automatically pairing `<model>-edit` when available or falling back to `firered-image-edit`.
 - Supports opt-in 2× post-generation upscaling via `POST /image/upscale` when Hermes passes `upscale=true`.
-- Keeps `safe_mode: true` by default; users can opt out via `image_gen.venice.safe_mode: false`.
+- Omits `safe_mode` by default so your Venice API key's `safeMode` setting governs (off for newly created keys, on for legacy keys); set `image_gen.venice.safe_mode: true` or `false` to override per request.
 
 ### Video generation (`video_generate`)
 - Lists Venice's live video model families (`GET /models?type=video`) in `hermes tools`, defaulting to `grok-imagine-1-5-private` (`Private · T2V/I2V/R2V · 1–15s · audio`), with curated fallbacks when offline.
@@ -75,7 +75,7 @@ To send requests through another endpoint, such as a proxy, set `VENICE_BASE_URL
 - Venice's catalog marks each model as `private` or `anonymized`. Private models (such as `krea-2-turbo`, `z-image-turbo`, `venice-sd35`, `firered-image-edit`, `grok-imagine-1-5-*-private`, and `minimax-h3-max-*`) run on Venice's private infrastructure; anonymized models route upstream to third-party vendors. See the [Venice documentation](https://docs.venice.ai) for details.
 - For video models that return a pre-signed `download_url`, the plugin downloads the MP4 from that HTTPS URL without attaching `VENICE_API_KEY` and sends a best-effort `DELETE` to revoke the link immediately afterward.
 - The plugin fetches Venice's image, edit, and video catalogs (`GET /models?type=image`, `type=inpaint`, `type=video`) and caches them in memory for five minutes, refreshing on a short-lived background thread when stale during capability lookups.
-- `VENICE_API_KEY` is read through Hermes's profile secret scope, sent only over HTTPS or to a loopback address, and requests never follow redirects.
+- `VENICE_API_KEY` is read through Hermes's profile secret scope and sent only over HTTPS or to a loopback address. Requests go through Hermes's credentialed HTTP helper, which uses your system TLS trust store and strips credentials on cross-origin redirects (or refuses redirects when run outside Hermes).
 - Generated images are written to `$HERMES_HOME/cache/generated/images/` and generated videos to `$HERMES_HOME/cache/generated/videos/`. Local source images passed for editing are checked against Hermes's file-safety guard before being read. The plugin collects no telemetry.
 
 ## Uninstall
