@@ -1,0 +1,31 @@
+name: venice-search
+kind: backend
+version: 0.1.0
+description: Venice AI — private web search (Brave/Exa ZDR, anonymized Google) and Markdown page scraping
+author: Venice AI
+license: MIT
+requires_hermes: ">=0.22.6"
+provides_web_providers:
+  - venice
+provides_tools: []
+provides_hooks: []
+requires_env:
+  - name: VENICE_API_KEY
+    description: Venice API key
+    url: https://venice.ai/settings/api
+    secret: true
+config_schema:
+  search_provider:
+    type: str
+    default: brave
+    choices:
+      - brave
+      - exa
+      - google
+    label: Search provider
+    description: Upstream search engine used by Venice /augment/search (brave and exa use Zero Data Retention; google proxies anonymized queries through Venice).
+  base_url:
+    type: str
+    default: ""
+    label: Base URL override
+    description: Optional Venice API base URL override (defaults to VENICE_BASE_URL or https://api.venice.ai/api/v1).

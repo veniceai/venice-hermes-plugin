@@ -131,13 +131,39 @@ video_gen:
 
 See [`src/hermes_media_venice/README.md`](src/hermes_media_venice/README.md) for all options (model sizing, single- and multi-image editing, 2× upscaling, async video generation, and privacy/billing disclosures).
 
+## Web search & scraping plugin (`venice-search`)
+
+This repository also ships a companion web-search and page-extraction backend plugin (`src/hermes_venice_search`) for Hermes's `web_search` and `web_extract` tools, backed by Venice's `POST /augment/search` and `POST /augment/scrape` endpoints:
+
+```bash
+# From the Hermes plugin catalog (once listed):
+hermes plugins install venice-search
+hermes plugins enable venice-search
+
+# Or straight from GitHub:
+hermes plugins install veniceai/venice-hermes-plugin#src/hermes_venice_search
+hermes plugins enable venice-search
+```
+
+Select **Venice AI** in `hermes tools` → **Web Search & Extract**, or configure `~/.hermes/config.yaml`:
+
+```yaml
+web:
+  backend: venice
+  venice:
+    search_provider: brave # brave (default, ZDR), exa (ZDR), or google (anonymized)
+```
+
+See [`src/hermes_venice_search/README.md`](src/hermes_venice_search/README.md) for per-capability configuration (`web.search_backend` / `web.extract_backend`), upstream provider trade-offs, shared cache notes, and privacy/billing disclosures.
+
 ## Privacy and network access
 
 - Hermes sends your prompts, tool definitions, tool results and `VENICE_API_KEY` to `api.venice.ai`, or to `VENICE_BASE_URL` if you set it.
 - Venice's catalog marks each model as `private` or `anonymized`. Venice passes requests for anonymized models, such as the Claude, GPT and Gemini models, on to the company that serves them. See the [Venice documentation](https://docs.venice.ai) for details.
 - The chat plugin downloads Venice's model catalog (`GET /models?type=text`) with your key when Hermes lists models or looks up a context window. It also downloads it when Hermes sends a request and the cached copy is missing or more than five minutes old; that download runs on a short-lived background thread so the request doesn't wait.
 - The media plugin (`venice-media`) sends image/video prompts, optional source/reference images, and `VENICE_API_KEY` to `api.venice.ai` (or `VENICE_BASE_URL`), spends Venice credits per generation/edit/upscale/video job with no separate approval prompt, downloads Venice's image/edit/video catalogs (`GET /models?type=image`, `type=inpaint`, `type=video`) with a 5-minute in-memory cache, downloads completed private video outputs from pre-signed `download_url` links without sending `VENICE_API_KEY` (then revokes them via `DELETE`), validates local edit source paths against Hermes's file-safety guard, and writes generated outputs to `$HERMES_HOME/cache/generated/images/` and `$HERMES_HOME/cache/generated/videos/`.
-- Both plugins keep catalogs in memory only, send the key only over HTTPS or to a loopback address, route HTTP requests through Hermes's credentialed URL helper (which uses your system TLS trust store and strips credentials on cross-origin redirects, or refuses redirects outside Hermes), and collect no telemetry. The separate `hermes-provider-venice` command, available only in the Python package, copies the plugins into `$HERMES_HOME`.
+- The web search plugin (`venice-search`) sends search queries, scrape target URLs, and `VENICE_API_KEY` to `api.venice.ai` (or `VENICE_BASE_URL`), spending Venice credits per search or scrape with no separate approval prompt. `brave` (default) and `exa` use Zero Data Retention; `google` proxies anonymized queries through Venice. It writes no files and starts no background threads.
+- All three plugins keep catalogs in memory only (when used), read keys through Hermes's profile-aware credential helpers, send credentials only over HTTPS or to a loopback address, route HTTP requests through Hermes's credentialed URL helper (which uses your system TLS trust store and strips credentials on cross-origin redirects, or refuses redirects outside Hermes), and collect no telemetry. The separate `hermes-provider-venice` command, available only in the Python package, copies the plugins into `$HERMES_HOME`.
 
 ## Develop
 

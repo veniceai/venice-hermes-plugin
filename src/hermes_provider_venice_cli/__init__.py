@@ -21,6 +21,8 @@ PLUGIN_NAME = "venice"
 PLUGIN_PACKAGE = "hermes_provider_venice"
 MEDIA_PLUGIN_NAME = "venice-media"
 MEDIA_PLUGIN_PACKAGE = "hermes_media_venice"
+SEARCH_PLUGIN_NAME = "venice-search"
+SEARCH_PLUGIN_PACKAGE = "hermes_venice_search"
 
 
 def _hermes_home() -> Path:
@@ -71,6 +73,12 @@ def install_media(*, force: bool = False) -> Path:
     return _copy_plugin(src, dest, force=force)
 
 
+def install_search(*, force: bool = False) -> Path:
+    src = _package_dir(SEARCH_PLUGIN_PACKAGE)
+    dest = _hermes_home() / "plugins" / SEARCH_PLUGIN_NAME
+    return _copy_plugin(src, dest, force=force)
+
+
 def status() -> None:
     dest = _hermes_home() / "plugins" / "model-providers" / PLUGIN_NAME
     init = dest / "__init__.py"
@@ -82,6 +90,9 @@ def status() -> None:
     media_dest = _hermes_home() / "plugins" / MEDIA_PLUGIN_NAME
     if (media_dest / "__init__.py").is_file():
         print(f"media installed: {media_dest}")
+    search_dest = _hermes_home() / "plugins" / SEARCH_PLUGIN_NAME
+    if (search_dest / "__init__.py").is_file():
+        print(f"search installed: {search_dest}")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -106,6 +117,16 @@ def main(argv: list[str] | None = None) -> None:
         help="Copy the media (image + video) plugin into $HERMES_HOME/plugins/venice-media/",
     )
     install_media_p.add_argument(
+        "--force",
+        action="store_true",
+        help="Replace an existing install",
+    )
+
+    install_search_p = sub.add_parser(
+        "install-search",
+        help="Copy the web search + scrape plugin into $HERMES_HOME/plugins/venice-search/",
+    )
+    install_search_p.add_argument(
         "--force",
         action="store_true",
         help="Replace an existing install",
@@ -143,6 +164,20 @@ def main(argv: list[str] | None = None) -> None:
         print("  2. hermes plugins enable venice-media")
         print("  3. hermes config set image_gen.provider venice")
         print("     hermes config set video_gen.provider venice")
+        return
+
+    if args.cmd == "install-search":
+        try:
+            dest = install_search(force=args.force)
+        except (FileExistsError, RuntimeError) as exc:
+            print(exc, file=sys.stderr)
+            sys.exit(1)
+        print(f"Installed Venice web search plugin → {dest}")
+        print()
+        print("Next steps:")
+        print("  1. Add VENICE_API_KEY to ~/.hermes/.env")
+        print("  2. hermes plugins enable venice-search")
+        print("  3. hermes config set web.backend venice")
         return
 
     if args.cmd == "status":
