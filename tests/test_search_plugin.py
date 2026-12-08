@@ -332,11 +332,20 @@ def test_search_handles_http_network_and_payload_errors(search_plugin) -> None:
     assert "Insufficient USD balance" in res["error"]
 
     search_plugin.set_handler(
-        lambda _req: _http_err(429, {"message": "Rate limit exceeded"})
+        lambda _req: _http_err(
+            429,
+            {
+                "message": "Rate limit exceeded",
+                "venice_request_id": "req-0196abc",
+                "inference_request_id": "inf-0196def",
+            },
+        )
     )
     res = search_plugin.provider.search("hello")
     assert res["success"] is False
     assert "Rate limit exceeded" in res["error"]
+    assert "request_id=req-0196abc" in res["error"]
+    assert "inference_request_id=inf-0196def" in res["error"]
 
     search_plugin.set_handler(lambda _req: urllib.error.URLError("DNS lookup failed"))
     res = search_plugin.provider.search("hello")

@@ -161,6 +161,20 @@ def format_http_error(status: int, raw_body: bytes) -> str:
         first_issue = issues[0]
         if isinstance(first_issue, dict) and first_issue.get("message"):
             parts.append(str(first_issue["message"]))
+
+    id_parts: list[str] = []
+    req_id = parsed.get("venice_request_id")
+    if isinstance(req_id, str) and req_id.strip():
+        id_parts.append(f"request_id={req_id.strip()}")
+    inf_id = parsed.get("inference_request_id")
+    if (
+        isinstance(inf_id, str)
+        and inf_id.strip()
+        and inf_id.strip() != (req_id.strip() if isinstance(req_id, str) else "")
+    ):
+        id_parts.append(f"inference_request_id={inf_id.strip()}")
+    if id_parts:
+        parts.append(f"({', '.join(id_parts)})")
     return " ".join(parts)
 
 
