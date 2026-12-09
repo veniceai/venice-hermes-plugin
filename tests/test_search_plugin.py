@@ -212,7 +212,7 @@ def test_is_available_uses_hermes_helpers_and_ignores_os_environ(
     assert provider.is_available() is True
 
 
-def test_search_success_default_brave_and_normalizes_results(search_plugin) -> None:
+def test_search_success_default_exa_and_normalizes_results(search_plugin) -> None:
     search_plugin.set_handler(
         lambda req: {
             "query": req["payload"]["query"],
@@ -269,7 +269,7 @@ def test_search_success_default_brave_and_normalizes_results(search_plugin) -> N
     assert req["payload"] == {
         "query": "decentralized AI",
         "limit": 5,
-        "search_provider": "brave",
+        "search_provider": "exa",
     }
 
 
@@ -277,9 +277,9 @@ def test_search_provider_config_precedence_and_live_reload(search_plugin) -> Non
     search_plugin.set_handler(lambda _req: {"query": "q", "results": []})
 
     # Falls back to web.venice.search_provider in config.yaml
-    search_plugin.config["web"] = {"venice": {"search_provider": "exa"}}
+    search_plugin.config["web"] = {"venice": {"search_provider": "brave"}}
     assert search_plugin.provider.search("test")["success"] is True
-    assert search_plugin.requests[-1]["payload"]["search_provider"] == "exa"
+    assert search_plugin.requests[-1]["payload"]["search_provider"] == "brave"
 
     # Plugin setting (ctx.get_config) overrides config.yaml dynamically per call
     search_plugin.settings["search_provider"] = "Google"

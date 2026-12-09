@@ -11,7 +11,7 @@ from . import _http
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_SEARCH_PROVIDER = "brave"
+DEFAULT_SEARCH_PROVIDER = "exa"
 VALID_SEARCH_PROVIDERS = frozenset({"brave", "exa", "google"})
 DEFAULT_SEARCH_LIMIT = 5
 MAX_SEARCH_LIMIT = 20
@@ -184,7 +184,7 @@ def _build_provider_class() -> type[Any] | None:
                 "name": self.display_name,
                 "badge": "paid",
                 "tag": (
-                    "Private web search (Brave/Exa ZDR, anonymized Google) "
+                    "Private web search (Exa/Brave ZDR, anonymized Google) "
                     "+ Markdown page scraping."
                 ),
                 "env_vars": [

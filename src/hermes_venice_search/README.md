@@ -47,8 +47,8 @@ Venice's `/augment/search` supports three upstream engines at the same per-searc
 
 | Provider | Privacy | Good fit |
 | --- | --- | --- |
-| `brave` *(default)* | Zero Data Retention (ZDR) | Everyday lookups and search-to-scrape workflows |
-| `exa` | Zero Data Retention (ZDR) | Coding and technical research |
+| `exa` *(default)* | Zero Data Retention (ZDR) | Coding, technical research, and general web search |
+| `brave` | Zero Data Retention (ZDR) | Fast everyday lookups and search-to-scrape workflows |
 | `google` | Anonymized queries proxied through Venice | Richer snippets / page excerpts |
 
 Configure `search_provider` in the plugin settings (`hermes plugins config venice-search`) or in `~/.hermes/config.yaml`:
@@ -57,7 +57,7 @@ Configure `search_provider` in the plugin settings (`hermes plugins config venic
 web:
   backend: venice
   venice:
-    search_provider: brave  # brave (default), exa, or google
+    search_provider: exa  # exa (default), brave, or google
 ```
 
 To send requests through another endpoint, such as a proxy, set `VENICE_BASE_URL` in `~/.hermes/.env` (or `base_url` in plugin settings / `web.venice.base_url`).
@@ -72,7 +72,7 @@ To send requests through another endpoint, such as a proxy, set `VENICE_BASE_URL
 
 - Search queries, target URLs for scraping, and `VENICE_API_KEY` are sent to `api.venice.ai` (or `VENICE_BASE_URL` if set) with `User-Agent: venice-hermes-search-plugin/<version>`.
 - Every `web_search` and `web_extract` call spends Venice API credits with no separate Hermes approval prompt.
-- `brave` (default) and `exa` use Zero Data Retention (queries are not stored or logged); `google` proxies anonymized queries through Venice's infrastructure without associating your identity.
+- `exa` (default) and `brave` use Zero Data Retention (queries are not stored or logged); `google` proxies anonymized queries through Venice's infrastructure without associating your identity.
 - `VENICE_API_KEY` is read through Hermes's profile-aware credential helper (`agent.web_search_provider.get_provider_env` / `agent.secret_scope`) and sent only over HTTPS or to a loopback address. Requests go through Hermes's credentialed HTTP helper, which uses your system TLS trust store and strips credentials on cross-origin redirects (or refuses redirects when run outside Hermes).
 - Hermes enables `web.keyless_rescue: true` by default, which can retry a failed search or fully-failed scrape batch once against Hermes's anonymous keyless backends (Exa, Parallel, Firecrawl, Keenable). If you want queries and target URLs to never leave Venice on error, set `web.keyless_rescue: false` in `~/.hermes/config.yaml`.
 - The plugin writes no files, starts no background threads or processes, and collects no telemetry. Hermes's own web tool pipeline handles SSRF filtering, website policy checks, truncation, and caching.
