@@ -9,6 +9,8 @@ provides_web_providers:
   - venice
 provides_tools: []
 provides_hooks: []
+config_keys:
+  - web.venice
 requires_env:
   - name: VENICE_API_KEY
     description: Venice API key

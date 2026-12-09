@@ -87,16 +87,39 @@ def can_send_credentials(url: str) -> bool:
 
 
 def get_secret(name: str) -> str | None:
-    """Read a secret from Hermes's active profile scope without touching os.environ."""
+    """Read a secret via Hermes's profile-aware credential helpers without touching os.environ.
+
+    Prefers ``agent.web_search_provider.get_provider_env`` so keys stored only in
+    ``~/.hermes/.env`` (not yet mirrored into ``os.environ``) are visible while
+    still honoring active profile secret scopes and failing closed under
+    multiplexing. Falls back to ``agent.secret_scope.get_secret`` on older
+    Hermes releases without ``get_provider_env``.
+    """
     try:
         from agent.secret_scope import UnscopedSecretError
-        from agent.secret_scope import get_secret as _hermes_secret
     except ImportError:
-        return None
+        UnscopedSecretError = ()  # type: ignore[assignment,misc]
+
     try:
-        value = _hermes_secret(name)
-    except UnscopedSecretError:
-        return None
+        from agent.web_search_provider import get_provider_env
+    except ImportError:
+        get_provider_env = None  # type: ignore[assignment]
+
+    if callable(get_provider_env):
+        try:
+            value = get_provider_env(name)
+        except UnscopedSecretError:
+            return None
+    else:
+        try:
+            from agent.secret_scope import get_secret as _hermes_secret
+        except ImportError:
+            return None
+        try:
+            value = _hermes_secret(name)
+        except UnscopedSecretError:
+            return None
+
     if not isinstance(value, str):
         return None
     stripped = value.strip()
@@ -139,6 +162,29 @@ def resolve_base_url(
     return DEFAULT_BASE_URL
 
 
+def _extract_error_detail(details: Any) -> str | None:
+    """Extract the first human-readable validation message from a Venice ``DetailedError.details`` object."""
+    if not isinstance(details, dict):
+        return None
+    root_errors = details.get("_errors")
+    if isinstance(root_errors, list):
+        for entry in root_errors:
+            if isinstance(entry, str) and entry.strip():
+                return entry.strip()
+    for field, value in details.items():
+        if field == "_errors":
+            continue
+        if isinstance(value, dict):
+            field_errors = value.get("_errors")
+            if isinstance(field_errors, list):
+                for entry in field_errors:
+                    if isinstance(entry, str) and entry.strip():
+                        return f"{field}: {entry.strip()}"
+        elif isinstance(value, str) and value.strip():
+            return f"{field}: {value.strip()}"
+    return None
+
+
 def format_http_error(status: int, raw_body: bytes) -> str:
     message = f"Venice API returned HTTP {status}"
     if not raw_body:
@@ -161,6 +207,10 @@ def format_http_error(status: int, raw_body: bytes) -> str:
         first_issue = issues[0]
         if isinstance(first_issue, dict) and first_issue.get("message"):
             parts.append(str(first_issue["message"]))
+    else:
+        detailed_msg = _extract_error_detail(parsed.get("details"))
+        if detailed_msg and detailed_msg not in parts[0]:
+            parts.append(detailed_msg)
 
     id_parts: list[str] = []
     req_id = parsed.get("venice_request_id")

@@ -60,6 +60,11 @@ def search_plugin(monkeypatch: pytest.MonkeyPatch):
             raise UnscopedSecretError(f"no scope for {name}")
         return secrets.get(name)
 
+    def fake_get_provider_env(name: str) -> str:
+        if unscoped_flag[0]:
+            raise UnscopedSecretError(f"no scope for {name}")
+        return (secrets.get(name) or "").strip()
+
     class FakeWebSearchProvider:
         def supports_search(self) -> bool:
             return True
@@ -73,6 +78,7 @@ def search_plugin(monkeypatch: pytest.MonkeyPatch):
     secret_scope_mod.UnscopedSecretError = UnscopedSecretError
     wsp_mod = types.ModuleType("agent.web_search_provider")
     wsp_mod.WebSearchProvider = FakeWebSearchProvider
+    wsp_mod.get_provider_env = fake_get_provider_env
     agent_mod.secret_scope = secret_scope_mod
     agent_mod.web_search_provider = wsp_mod
 
@@ -171,7 +177,7 @@ def test_registration_identity_and_setup_schema(search_plugin) -> None:
     ]
 
 
-def test_is_available_uses_secret_scope_and_ignores_os_environ(
+def test_is_available_uses_hermes_helpers_and_ignores_os_environ(
     search_plugin, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     provider = search_plugin.provider
@@ -187,6 +193,23 @@ def test_is_available_uses_secret_scope_and_ignores_os_environ(
 
     search_plugin.set_unscoped(True)
     assert provider.is_available() is False
+    search_plugin.set_unscoped(False)
+
+    # Prefers agent.web_search_provider.get_provider_env (picks up .env-only keys)
+    monkeypatch.setattr(
+        sys.modules["agent.secret_scope"], "get_secret", lambda _name: None
+    )
+    assert provider.is_available() is True
+
+    # Falls back to agent.secret_scope.get_secret on older Hermes without get_provider_env
+    monkeypatch.delattr(sys.modules["agent.web_search_provider"], "get_provider_env")
+    assert provider.is_available() is False
+    monkeypatch.setattr(
+        sys.modules["agent.secret_scope"],
+        "get_secret",
+        lambda name: "fallback-key" if name == "VENICE_API_KEY" else None,
+    )
+    assert provider.is_available() is True
 
 
 def test_search_success_default_brave_and_normalizes_results(search_plugin) -> None:
@@ -330,6 +353,27 @@ def test_search_handles_http_network_and_payload_errors(search_plugin) -> None:
     res = search_plugin.provider.search("hello")
     assert res["success"] is False
     assert "Insufficient USD balance" in res["error"]
+
+    search_plugin.set_handler(
+        lambda _req: _http_err(
+            400,
+            {
+                "error": "Invalid request parameters",
+                "details": {
+                    "_errors": [],
+                    "query": {
+                        "_errors": ["String must contain at most 400 character(s)"]
+                    },
+                },
+                "venice_request_id": "req-0196val",
+            },
+        )
+    )
+    res = search_plugin.provider.search("hello")
+    assert res["success"] is False
+    assert "Invalid request parameters" in res["error"]
+    assert "query: String must contain at most 400 character(s)" in res["error"]
+    assert "request_id=req-0196val" in res["error"]
 
     search_plugin.set_handler(
         lambda _req: _http_err(
@@ -602,6 +646,8 @@ def test_manifest_version_and_entry_point_are_in_sync() -> None:
     assert "kind: backend" in manifest_text
     assert "version: 0.1.0" in manifest_text
     assert "  - venice" in manifest_text
+    assert "config_keys:" in manifest_text
+    assert "  - web.venice" in manifest_text
 
 
 def test_cli_install_search_copies_plugin(
