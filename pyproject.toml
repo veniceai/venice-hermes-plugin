@@ -34,6 +34,7 @@ hermes-provider-venice = "hermes_provider_venice_cli:main"
 
 [project.entry-points."hermes_agent.plugins"]
 venice = "hermes_provider_venice"
+venice-media = "hermes_media_venice"
 
 [project.entry-points."hermes_agent.model_providers"]
 venice = "hermes_provider_venice:register"
@@ -43,7 +44,11 @@ requires = ["uv_build>=0.11.29,<0.12.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = ["hermes_provider_venice", "hermes_provider_venice_cli"]
+module-name = [
+    "hermes_provider_venice",
+    "hermes_media_venice",
+    "hermes_provider_venice_cli",
+]
 source-include = [
     "AGENTS.md",
     "CONTRIBUTING.md",
