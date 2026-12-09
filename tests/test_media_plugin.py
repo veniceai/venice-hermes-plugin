@@ -1079,3 +1079,55 @@ def test_media_plugin_manifest_version_entry_point_and_cli(
         "_video.py",
         "plugin.yaml",
     ]
+
+
+def test_get_secret_falls_back_to_dotenv_when_unscoped_and_respects_bound_scope(
+    media_plugin, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import hermes_media_venice._http as media_http
+
+    media_plugin.secrets.clear()
+    dotenv_values = {"VENICE_API_KEY": "dotenv-only-key"}
+    monkeypatch.setattr(
+        sys.modules["hermes_cli.config"],
+        "get_env_value",
+        lambda name: dotenv_values.get(name),
+        raising=False,
+    )
+
+    # No bound profile scope: falls back to hermes_cli.config.get_env_value (.env)
+    monkeypatch.setattr(
+        sys.modules["agent.secret_scope"],
+        "current_secret_scope",
+        lambda: None,
+        raising=False,
+    )
+    assert media_http.get_secret("VENICE_API_KEY") == "dotenv-only-key"
+    assert media_plugin.image_provider.is_available() is True
+    assert media_plugin.video_provider.is_available() is True
+
+    # Bound profile scope missing the key: stays authoritative and does not fall back
+    monkeypatch.setattr(
+        sys.modules["agent.secret_scope"],
+        "current_secret_scope",
+        lambda: {},
+        raising=False,
+    )
+    assert media_http.get_secret("VENICE_API_KEY") is None
+    assert media_plugin.image_provider.is_available() is False
+    assert media_plugin.video_provider.is_available() is False
+
+    # Multiplex fail-closed UnscopedSecretError: never falls back
+    unscoped_cls = sys.modules["agent.secret_scope"].UnscopedSecretError
+    monkeypatch.setattr(
+        sys.modules["agent.secret_scope"],
+        "get_secret",
+        lambda _name, default=None: (_ for _ in ()).throw(unscoped_cls("no scope")),
+    )
+    monkeypatch.setattr(
+        sys.modules["agent.secret_scope"],
+        "current_secret_scope",
+        lambda: None,
+        raising=False,
+    )
+    assert media_http.get_secret("VENICE_API_KEY") is None

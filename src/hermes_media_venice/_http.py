@@ -103,18 +103,46 @@ def retry_blocked(
 
 
 def get_secret(name: str) -> str | None:
-    """Read a secret from Hermes's active profile scope without touching os.environ."""
+    """Read a secret from Hermes's active profile scope or profile .env without touching os.environ.
+
+    Checks ``agent.secret_scope.get_secret`` first (authoritative under an active
+    profile scope, and fail-closed under multiplexing). When no profile scope is
+    bound and the key is not yet mirrored into the process environment, falls
+    back to ``hermes_cli.config.get_env_value`` so keys saved only in
+    ``~/.hermes/.env`` are still visible.
+    """
     try:
-        from agent.secret_scope import UnscopedSecretError, get_secret as _hermes_secret
+        from agent.secret_scope import UnscopedSecretError
+        from agent.secret_scope import get_secret as _hermes_secret
     except ImportError:
         return None
     try:
         value = _hermes_secret(name)
     except UnscopedSecretError:
         return None
-    if not isinstance(value, str):
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+
+    try:
+        from agent.secret_scope import current_secret_scope
+    except ImportError:
+        current_secret_scope = None  # type: ignore[assignment]
+    if callable(current_secret_scope) and current_secret_scope() is not None:
         return None
-    stripped = value.strip()
+
+    try:
+        from hermes_cli.config import get_env_value
+    except ImportError:
+        return None
+    try:
+        fallback = get_env_value(name)
+    except UnscopedSecretError:
+        return None
+    except Exception:
+        return None
+    if not isinstance(fallback, str):
+        return None
+    stripped = fallback.strip()
     return stripped or None
 
 
