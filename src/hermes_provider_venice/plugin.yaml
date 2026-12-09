@@ -1,6 +1,6 @@
 name: venice
 kind: model-provider
-version: 1.1.0
+version: 1.2.0
 description: Venice AI — Privacy-first, OpenAI-compatible inference
 author: Venice AI
 requires_hermes: ">=0.22.6"
