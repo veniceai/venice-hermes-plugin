@@ -1,7 +1,7 @@
 name: venice-search
 kind: backend
 version: 0.1.0
-description: Venice AI — private web search (Brave/Exa ZDR, anonymized Google) and Markdown page scraping
+description: Venice AI — private web search (Exa/Brave ZDR, anonymized Google) and Markdown page scraping
 author: Venice AI
 license: MIT
 requires_hermes: ">=0.22.6"
@@ -19,13 +19,13 @@ requires_env:
 config_schema:
   search_provider:
     type: str
-    default: brave
+    default: exa
     choices:
-      - brave
       - exa
+      - brave
       - google
     label: Search provider
-    description: Upstream search engine used by Venice /augment/search (brave and exa use Zero Data Retention; google proxies anonymized queries through Venice).
+    description: Upstream search engine used by Venice /augment/search (exa and brave use Zero Data Retention; google proxies anonymized queries through Venice).
   base_url:
     type: str
     default: ""

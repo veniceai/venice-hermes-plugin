@@ -151,7 +151,7 @@ Select **Venice AI** in `hermes tools` → **Web Search & Extract**, or configur
 web:
   backend: venice
   venice:
-    search_provider: brave # brave (default, ZDR), exa (ZDR), or google (anonymized)
+    search_provider: exa # exa (default, ZDR), brave (ZDR), or google (anonymized)
 ```
 
 See [`src/hermes_venice_search/README.md`](src/hermes_venice_search/README.md) for per-capability configuration (`web.search_backend` / `web.extract_backend`), upstream provider trade-offs, shared cache notes, and privacy/billing disclosures.
@@ -162,7 +162,7 @@ See [`src/hermes_venice_search/README.md`](src/hermes_venice_search/README.md) f
 - Venice's catalog marks each model as `private` or `anonymized`. Venice passes requests for anonymized models, such as the Claude, GPT and Gemini models, on to the company that serves them. See the [Venice documentation](https://docs.venice.ai) for details.
 - The chat plugin downloads Venice's model catalog (`GET /models?type=text`) with your key when Hermes lists models or looks up a context window. It also downloads it when Hermes sends a request and the cached copy is missing or more than five minutes old; that download runs on a short-lived background thread so the request doesn't wait.
 - The media plugin (`venice-media`) sends image/video prompts, optional source/reference images, and `VENICE_API_KEY` to `api.venice.ai` (or `VENICE_BASE_URL`), spends Venice credits per generation/edit/upscale/video job with no separate approval prompt, downloads Venice's image/edit/video catalogs (`GET /models?type=image`, `type=inpaint`, `type=video`) with a 5-minute in-memory cache, downloads completed private video outputs from pre-signed `download_url` links without sending `VENICE_API_KEY` (then revokes them via `DELETE`), validates local edit source paths against Hermes's file-safety guard, and writes generated outputs to `$HERMES_HOME/cache/generated/images/` and `$HERMES_HOME/cache/generated/videos/`.
-- The web search plugin (`venice-search`) sends search queries, scrape target URLs, and `VENICE_API_KEY` to `api.venice.ai` (or `VENICE_BASE_URL`), spending Venice credits per search or scrape with no separate approval prompt. `brave` (default) and `exa` use Zero Data Retention; `google` proxies anonymized queries through Venice. It writes no files and starts no background threads.
+- The web search plugin (`venice-search`) sends search queries, scrape target URLs, and `VENICE_API_KEY` to `api.venice.ai` (or `VENICE_BASE_URL`), spending Venice credits per search or scrape with no separate approval prompt. `exa` (default) and `brave` use Zero Data Retention; `google` proxies anonymized queries through Venice. It writes no files and starts no background threads.
 - All three plugins keep catalogs in memory only (when used), read keys through Hermes's profile-aware credential helpers, send credentials only over HTTPS or to a loopback address, route HTTP requests through Hermes's credentialed URL helper (which uses your system TLS trust store and strips credentials on cross-origin redirects, or refuses redirects outside Hermes), and collect no telemetry. The separate `hermes-provider-venice` command, available only in the Python package, copies the plugins into `$HERMES_HOME`.
 
 ## Develop
